@@ -236,7 +236,7 @@
 
       <!-- Info tip linking to Printers tab -->
       <div class="bg-white/70 dark:bg-slate-900/70 rounded-2xl p-4 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <span>El consumo en <strong>W por hora</strong> de cada máquina se configura en la pestaña <strong>🖨️ Impresoras</strong>.</span>
+        <span>El consumo en <strong>W por hora</strong> y la <strong>depreciación en COP/h</strong> de cada máquina se configuran en <strong>🖨️ Impresoras</strong>.</span>
         <button onclick="switchTab('impresoras')" class="text-brand-600 dark:text-brand-500 font-semibold hover:underline">Ir a Impresoras →</button>
       </div>
     </section>
@@ -246,7 +246,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold">Mis Impresoras</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Configura el consumo en <strong>Watts (W) por hora</strong> de cada impresora</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Configura el consumo en <strong>W/h</strong> y la <strong>depreciación (COP/h)</strong> de cada impresora</p>
         </div>
         <button onclick="addPrinterPrompt()" class="px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">+ Agregar impresora</button>
       </div>
@@ -337,8 +337,8 @@
         marginPct: 120
       },
       printers: [
-        { id: 'bambu-a1', name: 'Bambu Lab A1 (AMS Lite)', watts: 120 },
-        { id: 'ender-3v2', name: 'Creality Ender 3 V2', watts: 180 }
+        { id: 'bambu-a1', name: 'Bambu Lab A1 (AMS Lite)', watts: 120, depPerHour: 1200 },
+        { id: 'ender-3v2', name: 'Creality Ender 3 V2', watts: 180, depPerHour: 600 }
       ],
       history: []
     };
@@ -354,7 +354,8 @@
       return list.map(p => ({
         id: p.id || ('p-' + Date.now() + Math.random()),
         name: p.name || 'Impresora 3D',
-        watts: (p.watts !== undefined && p.watts !== null) ? Number(p.watts) : (p.id === 'ender-3v2' ? 180 : 120)
+        watts: (p.watts !== undefined && p.watts !== null) ? Number(p.watts) : (p.id === 'ender-3v2' ? 180 : 120),
+        depPerHour: (p.depPerHour !== undefined && p.depPerHour !== null) ? Number(p.depPerHour) : (p.id === 'ender-3v2' ? 600 : 1200)
       }));
     }
 
@@ -456,7 +457,7 @@
       const sel = document.getElementById('printerSelect');
       const prev = sel.value;
       sel.innerHTML = state.printers.map(p =>
-        `<option value="${p.id}">${p.name} (${p.watts} W/h)</option>`
+        `<option value="${p.id}">${p.name} (${p.watts} W/h · ${fmtCOP(p.depPerHour)}/h)</option>`
       ).join('');
       if (state.printers.some(p => p.id === prev)) sel.value = prev;
     }
@@ -475,7 +476,7 @@
       const sel = document.getElementById('printerSelect');
       const printer = state.printers.find(x => x.id === (sel ? sel.value : '')) || state.printers[0];
       document.getElementById('activeParamsSummary').textContent =
-        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía casa: ${fmtCOP(p.kwhCost)}/kWh · Mano de obra: ${fmtCOP(p.laborCost)}/h · ${printer.name}: ${printer.watts} W/h · Margen: ${p.marginPct}%`;
+        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía casa: ${fmtCOP(p.kwhCost)}/kWh · Mano de obra: ${fmtCOP(p.laborCost)}/h · ${printer.name}: ${printer.watts} W/h · Dep.: ${fmtCOP(printer.depPerHour)}/h · Margen: ${p.marginPct}%`;
     }
 
     function saveSettings() {
@@ -510,9 +511,11 @@
       const cMaterial = (totalGrams / 1000) * p.filamentCost;
       // Consumo impresora por hora acorde al tiempo de impresión y costo de energía en casa (COP/kWh)
       const cEnergy = (printer.watts / 1000) * totalHours * p.kwhCost;
+      // Depreciación de la impresora por hora en pesos (COP/h) × tiempo total de impresión
+      const cDep = (printer.depPerHour || 0) * totalHours;
       // Mano de obra = costo de mano de obra por hora × tiempo total de impresión (horas + minutos/60)
       const cLabor = p.laborCost * totalHours;
-      const cSub = cMaterial + cEnergy + cLabor + extraCost;
+      const cSub = cMaterial + cEnergy + cDep + cLabor + extraCost;
       const cFail = cSub * (p.failPct / 100);
       const baseCost = cSub + cFail;
 
@@ -525,8 +528,9 @@
         name: document.getElementById('projName').value.trim() || 'Proyecto 3D sin título',
         printerName: printer.name,
         printerWatts: printer.watts,
+        printerDepPerHour: printer.depPerHour || 0,
         qty, totalGrams, totalHours,
-        cMaterial, cEnergy, cLabor, extraCost, cFail,
+        cMaterial, cEnergy, cDep, cLabor, extraCost, cFail,
         baseCost, finalPrice, unitPrice, profit
       };
     }
@@ -543,6 +547,7 @@
       const items = [
         { label: `Filamento (${d.totalGrams.toFixed(1)} g)`, value: d.cMaterial, color: '#f97316' },
         { label: `Energía (${d.printerWatts} W/h · ${d.totalHours.toFixed(2)} h)`, value: d.cEnergy, color: '#eab308' },
+        { label: `Depreciación (${fmtCOP(d.printerDepPerHour)}/h · ${d.totalHours.toFixed(2)} h)`, value: d.cDep, color: '#3b82f6' },
         { label: `Mano de obra (${d.totalHours.toFixed(2)} h)`, value: d.cLabor, color: '#8b5cf6' },
         { label: 'Insumos extra', value: d.extraCost, color: '#14b8a6' },
         { label: 'Riesgo de fallo', value: d.cFail, color: '#ef4444' }
@@ -671,12 +676,21 @@
             <input value="${p.name}" onchange="updatePrinter('${p.id}','name',this.value)" class="font-bold text-sm bg-transparent border-b border-transparent focus:border-brand-500 focus:outline-none w-3/4" />
             ${state.printers.length > 1 ? `<button onclick="deletePrinter('${p.id}')" class="text-xs text-red-500 hover:underline">Eliminar</button>` : ''}
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Consumo por hora (W / h)</label>
-            <input type="number" min="0" step="10" value="${p.watts}" onchange="updatePrinter('${p.id}','watts',this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] text-slate-400 mt-1.5">
-              Costo energía/hora en casa: <strong class="text-slate-600 dark:text-slate-200">${fmtCOP((p.watts / 1000) * state.params.kwhCost)}/h</strong>
-            </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Consumo por hora (W / h)</label>
+              <input type="number" min="0" step="10" value="${p.watts}" onchange="updatePrinter('${p.id}','watts',this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <p class="text-[11px] text-slate-400 mt-1">
+                Luz en casa: <strong class="text-slate-600 dark:text-slate-200">${fmtCOP((p.watts / 1000) * state.params.kwhCost)}/h</strong>
+              </p>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Depreciación (COP / h)</label>
+              <input type="number" min="0" step="100" value="${p.depPerHour}" onchange="updatePrinter('${p.id}','depPerHour',this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <p class="text-[11px] text-slate-400 mt-1">
+                Desgaste por hora en pesos.
+              </p>
+            </div>
           </div>
         </div>
       `).join('');
@@ -698,7 +712,9 @@
       if (!name) return;
       const wattsInput = prompt('Consumo promedio por hora en Watts (W/h):', '150');
       const watts = Math.max(0, parseFloat(wattsInput) || 150);
-      state.printers.push({ id: 'p-' + Date.now(), name: name.trim(), watts });
+      const depInput = prompt('Depreciación por hora en pesos (COP/h):', '1000');
+      const depPerHour = Math.max(0, parseFloat(depInput) || 0);
+      state.printers.push({ id: 'p-' + Date.now(), name: name.trim(), watts, depPerHour });
       saveStateLocal();
       renderPrinters();
       populatePrinterSelect();
