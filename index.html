@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cotizador 3D Cloud - Madriguera y Nido</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#fff7ed',
+              100: '#ffedd5',
+              500: '#f97316',
+              600: '#ea580c',
+              700: '#c2410c',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Google Identity Services & API Client -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200 pb-24 md:pb-10">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-amber-600 flex items-center justify-center text-white font-bold shadow-md shadow-brand-500/20">
+          3D
+        </div>
+        <div>
+          <h1 class="font-bold text-sm sm:text-base leading-tight">Cotizador 3D Cloud</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Madriguera y Nido • Google Drive</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Cloud Status Pill -->
+        <button id="btnCloudHeader" onclick="openCloudModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:opacity-90 transition">
+          <span id="cloudDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="cloudStatusText" class="hidden sm:inline">Local</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:opacity-80 transition" title="Cambiar tema">
+          <span id="themeIcon">☀️</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-5xl mx-auto px-4 flex gap-1 overflow-x-auto no-scrollbar border-t border-slate-100 dark:border-slate-800/60">
+      <button onclick="switchTab('cotizar')" data-tab="cotizar" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-brand-500 text-brand-600 dark:text-brand-500 whitespace-nowrap">
+        🧮 Cotizar
+      </button>
+      <button onclick="switchTab('impresoras')" data-tab="impresoras" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        🖨️ Impresoras
+      </button>
+      <button onclick="switchTab('historial')" data-tab="historial" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        📋 Historial (<span id="histCount">0</span>)
+      </button>
+      <button onclick="switchTab('nube')" data-tab="nube" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 whitespace-nowrap">
+        ☁️ Drive y Familia
+      </button>
+    </nav>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-5">
+
+    <!-- ==================== TAB: COTIZAR ==================== -->
+    <section id="tab-cotizar" class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        <!-- Left Column: Inputs -->
+        <div class="lg:col-span-7 space-y-4">
+          
+          <!-- Project Info -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Proyecto</h2>
+              <button onclick="resetForm()" class="text-xs text-brand-600 dark:text-brand-500 hover:underline">Limpiar</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Nombre del proyecto / pieza</label>
+                <input id="projName" type="text" placeholder="Ej. Lámpara nube / Charms Jet x50" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Unidades</label>
+                <input id="qty" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Impresora</label>
+              <select id="printerSelect" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" onchange="calculate()"></select>
+            </div>
+          </div>
+
+          <!-- Material & Time -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Material y Tiempo</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Gramos pieza (g)</label>
+                <input id="grams" type="number" min="0" step="0.1" value="43" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Purga / Desperdicio (%)</label>
+                <input id="purgePct" type="number" min="0" step="1" value="15" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Tiempo (Horas)</label>
+                <input id="hours" type="number" min="0" step="0.5" value="4" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Minutos</label>
+                <input id="minutes" type="number" min="0" max="59" value="3" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Costo Filamento (COP / kg)</label>
+                <input id="filamentCost" type="number" min="0" step="1000" value="85000" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Insumos extra (Argollas, cajas, COP)</label>
+                <input id="extraCost" type="number" min="0" step="500" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" oninput="calculate()" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Advanced Parameters -->
+          <details class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 group">
+            <summary class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 cursor-pointer flex items-center justify-between list-none">
+              <span>Parámetros de Costo y Margen</span>
+              <span class="text-xs font-normal text-brand-500 group-open:rotate-180 transition">▼</span>
+            </summary>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Energía (COP/kWh)</label>
+                <input id="kwhCost" type="number" min="0" value="950" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Mano obra (COP/h)</label>
+                <input id="laborCost" type="number" min="0" value="15000" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Min. mano obra/lote</label>
+                <input id="laborMins" type="number" min="0" value="15" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Riesgo fallo (%)</label>
+                <input id="failPct" type="number" min="0" value="10" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Margen ganancia (%)</label>
+                <input id="marginPct" type="number" min="0" value="120" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Descuento (%)</label>
+                <input id="discountPct" type="number" min="0" max="90" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" oninput="calculate()" />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Right Column: Results -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-900 dark:to-slate-950 text-white rounded-2xl p-5 shadow-lg border border-slate-700/50">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-xs uppercase tracking-wider text-slate-400">Precio Sugerido Total</p>
+                <p id="resTotal" class="text-3xl sm:text-4xl font-extrabold text-brand-500 mt-1">$0</p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs text-slate-400">Por unidad</p>
+                <p id="resUnit" class="text-lg font-bold text-white mt-0.5">$0</p>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-700/70 flex justify-between text-xs text-slate-300">
+              <span>Costo base: <strong id="resBaseCost" class="text-white">$0</strong></span>
+              <span>Ganancia neta: <strong id="resProfit" class="text-emerald-400">$0</strong></span>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-2 gap-2.5 mt-5">
+              <button onclick="saveQuote()" class="py-2.5 px-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-md">
+                💾 Guardar
+              </button>
+              <button onclick="copyWhatsApp()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-1.5 shadow-md">
+                📲 WhatsApp
+              </button>
+            </div>
+          </div>
+
+          <!-- Chart & Breakdown -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Desglose de Costos (COP)</h3>
+            <div class="h-44 flex items-center justify-center">
+              <canvas id="costChart"></canvas>
+            </div>
+            <div id="breakdownList" class="space-y-1.5 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: IMPRESORAS ==================== -->
+    <section id="tab-impresoras" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">Mis Impresoras</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edita consumo y depreciación/hora de cada máquina</p>
+        </div>
+        <button onclick="addPrinterPrompt()" class="px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">+ Agregar</button>
+      </div>
+      <div id="printersList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB: HISTORIAL ==================== -->
+    <section id="tab-historial" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold">Historial de Cotizaciones</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Se guarda localmente y en tu archivo compartido de Google Drive</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportJsonBackup()" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-medium hover:opacity-80">⬇️ Exportar JSON</button>
+          <label class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-medium hover:opacity-80 cursor-pointer">
+            ⬆️ Importar
+            <input type="file" accept=".json" class="hidden" onchange="importJsonBackup(event)" />
+          </label>
+        </div>
+      </div>
+      <div id="historyList" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB: DRIVE Y FAMILIA ==================== -->
+    <section id="tab-nube" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center text-xl">☁️</div>
+          <div>
+            <h2 class="text-base font-bold">Sincronización en la Nube (Google Drive)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Guarda tus impresoras, parámetros e historial en un archivo <code>cotizador3d_datos.json</code> en tu Google Drive.
+              Al compartir ese archivo con tu grupo familiar de Google One (permiso de <strong>Editor</strong>), todos verán y actualizarán las mismas cotizaciones desde PC o móvil.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Google OAuth Client ID (Web)</label>
+            <input id="gClientId" type="text" placeholder="123456789-abc.apps.googleusercontent.com" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+            <p class="text-[11px] text-slate-400 mt-1">Se guarda en este navegador. Requiere permiso <code>drive.file</code> o <code>drive</code>.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">File ID Compartido (Opcional para Familia)</label>
+            <input id="gFileId" type="text" placeholder="Dejar vacío para crear/buscar automático" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono" />
+            <p class="text-[11px] text-slate-400 mt-1">Si tu esposa u otro familiar pega aquí el ID del archivo compartido, ambos editarán el mismo archivo.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5 pt-2">
+          <button onclick="saveCloudConfig(); connectGoogleDrive();" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+            🔗 Conectar con Google Drive
+          </button>
+          <button onclick="syncFromDrive()" id="btnPullDrive" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-xs sm:text-sm font-semibold transition">
+            ⬇️ Cargar desde Drive
+          </button>
+          <button onclick="syncToDrive()" id="btnPushDrive" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition">
+            ⬆️ Guardar en Drive
+          </button>
+        </div>
+
+        <div id="cloudLog" class="text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+          Estado: Trabajando en modo local (<code>localStorage</code>). Configura tu Client ID para activar Google Drive.
+        </div>
+      </div>
+
+      <!-- How to share with Google One Family -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">¿Cómo usarlo con tu Grupo Familiar de Google One?</h3>
+        <ol class="list-decimal list-inside space-y-1.5">
+          <li>Crea un proyecto gratis en <strong>Google Cloud Console</strong>, habilita <strong>Google Drive API</strong> y crea un <em>ID de cliente OAuth</em> tipo "Aplicación web".</li>
+          <li>Agrega la URL donde abras este HTML (ej. <code>http://localhost</code> o tu enlace de GitHub Pages / Drive / Netlify) en <em>Orígenes de JavaScript autorizados</em>.</li>
+          <li>Pulsa <strong>Conectar con Google Drive</strong> y luego <strong>Guardar en Drive</strong>. La app creará <code>cotizador3d_datos.json</code> en tu Drive.</li>
+          <li>En Google Drive, comparte ese archivo con los correos de tu grupo familiar de Google One como <strong>Editor</strong>.</li>
+          <li>Copia el <strong>File ID</strong> de la barra de direcciones del archivo (la parte entre <code>/d/</code> y <code>/view</code>) y pégalo en el dispositivo de tu familia. ¡Listo!</li>
+        </ol>
+        <p class="pt-1 text-slate-500"><strong>Tip móvil:</strong> Si no quieres configurar OAuth aún, también puedes usar el botón <em>Exportar JSON</em> / <em>Importar</em> en la pestaña Historial y guardar el archivo en una carpeta compartida de Google Drive.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+    Mensaje
+  </div>
+
+  <script>
+    // ================= STATE & DEFAULTS =================
+    const STORAGE_KEY = 'madriguera_cotizador3d_v2';
+    const CLOUD_CFG_KEY = 'madriguera_drive_cfg_v1';
+    const DRIVE_FILENAME = 'cotizador3d_datos.json';
+
+    const DEFAULT_STATE = {
+      theme: 'dark',
+      updatedAt: Date.now(),
+      params: {
+        kwhCost: 950,
+        laborCost: 15000,
+        laborMins: 15,
+        failPct: 10,
+        marginPct: 120,
+        discountPct: 0,
+        filamentCost: 85000,
+        purgePct: 15
+      },
+      printers: [
+        { id: 'bambu-a1', name: 'Bambu Lab A1 (AMS Lite)', watts: 120, depPerHour: 1200 },
+        { id: 'ender-3v2', name: 'Creality Ender 3 V2', watts: 180, depPerHour: 600 }
+      ],
+      history: []
+    };
+
+    let state = loadState();
+    let cloudCfg = loadCloudCfg();
+    let gAccessToken = null;
+    let tokenClient = null;
+    let costChart = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          params: { ...DEFAULT_STATE.params, ...(parsed.params || {}) }
+        };
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveStateLocal() {
+      state.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateHistoryCount();
+    }
+
+    function loadCloudCfg() {
+      try {
+        return JSON.parse(localStorage.getItem(CLOUD_CFG_KEY)) || { clientId: '', fileId: '' };
+      } catch {
+        return { clientId: '', fileId: '' };
+      }
+    }
+
+    function saveCloudConfig() {
+      cloudCfg.clientId = document.getElementById('gClientId').value.trim();
+      cloudCfg.fileId = document.getElementById('gFileId').value.trim();
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg));
+    }
+
+    // ================= UI HELPERS =================
+    const fmtCOP = n => new Intl.NumberFormat('es-CO', {
+      style: 'currency', currency: 'COP', maximumFractionDigits: 0
+    }).format(Math.round(n || 0));
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2600);
+    }
+
+    function applyTheme() {
+      const html = document.documentElement;
+      if (state.theme === 'dark') {
+        html.classList.add('dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      } else {
+        html.classList.remove('dark');
+        document.getElementById('themeIcon').textContent = '🌙';
+      }
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      saveStateLocal();
+      calculate();
+    }
+
+    function switchTab(tabId) {
+      ['cotizar', 'impresoras', 'historial', 'nube'].forEach(id => {
+        document.getElementById('tab-' + id).classList.toggle('hidden', id !== tabId);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle('border-brand-500', active);
+        btn.classList.toggle('text-brand-600', active);
+        btn.classList.toggle('dark:text-brand-500', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-500', !active);
+        btn.classList.toggle('dark:text-slate-400', !active);
+        btn.classList.toggle('font-semibold', active);
+      });
+      if (tabId === 'impresoras') renderPrinters();
+      if (tabId === 'historial') renderHistory();
+    }
+
+    function openCloudModal() { switchTab('nube'); }
+
+    function populatePrinterSelect() {
+      const sel = document.getElementById('printerSelect');
+      const prev = sel.value;
+      sel.innerHTML = state.printers.map(p =>
+        `<option value="${p.id}">${p.name} (${p.watts}W · ${fmtCOP(p.depPerHour)}/h)</option>`
+      ).join('');
+      if (state.printers.some(p => p.id === prev)) sel.value = prev;
+    }
+
+    function populateParamsToInputs() {
+      document.getElementById('kwhCost').value = state.params.kwhCost;
+      document.getElementById('laborCost').value = state.params.laborCost;
+      document.getElementById('laborMins').value = state.params.laborMins;
+      document.getElementById('failPct').value = state.params.failPct;
+      document.getElementById('marginPct').value = state.params.marginPct;
+      document.getElementById('discountPct').value = state.params.discountPct;
+      document.getElementById('filamentCost').value = state.params.filamentCost;
+      document.getElementById('purgePct').value = state.params.purgePct;
+    }
+
+    // ================= CALCULATIONS =================
+    function getCalcData() {
+      const qty = Math.max(1, parseInt(document.getElementById('qty').value) || 1);
+      const grams = Math.max(0, parseFloat(document.getElementById('grams').value) || 0);
+      const purgePct = Math.max(0, parseFloat(document.getElementById('purgePct').value) || 0);
+      const hours = Math.max(0, parseFloat(document.getElementById('hours').value) || 0);
+      const minutes = Math.max(0, parseFloat(document.getElementById('minutes').value) || 0);
+      const totalHours = hours + (minutes / 60);
+
+      const filamentCostKg = Math.max(0, parseFloat(document.getElementById('filamentCost').value) || 0);
+      const extraCost = Math.max(0, parseFloat(document.getElementById('extraCost').value) || 0);
+      const kwhCost = Math.max(0, parseFloat(document.getElementById('kwhCost').value) || 0);
+      const laborCostHr = Math.max(0, parseFloat(document.getElementById('laborCost').value) || 0);
+      const laborMins = Math.max(0, parseFloat(document.getElementById('laborMins').value) || 0);
+      const failPct = Math.max(0, parseFloat(document.getElementById('failPct').value) || 0);
+      const marginPct = Math.max(0, parseFloat(document.getElementById('marginPct').value) || 0);
+      const discountPct = Math.min(90, Math.max(0, parseFloat(document.getElementById('discountPct').value) || 0));
+
+      // Save editable defaults silently
+      state.params = { kwhCost, laborCost: laborCostHr, laborMins, failPct, marginPct, discountPct, filamentCost: filamentCostKg, purgePct };
+
+      const printer = state.printers.find(p => p.id === document.getElementById('printerSelect').value) || state.printers[0];
+
+      const totalGrams = grams * (1 + purgePct / 100);
+      const cMaterial = (totalGrams / 1000) * filamentCostKg;
+      const cEnergy = (printer.watts / 1000) * totalHours * kwhCost;
+      const cDep = totalHours * printer.depPerHour;
+      const cLabor = (laborMins / 60) * laborCostHr;
+      const cSub = cMaterial + cEnergy + cDep + cLabor + extraCost;
+      const cFail = cSub * (failPct / 100);
+      const baseCost = cSub + cFail;
+
+      const grossPrice = baseCost * (1 + marginPct / 100);
+      const finalPrice = grossPrice * (1 - discountPct / 100);
+      const unitPrice = finalPrice / qty;
+      const profit = finalPrice - baseCost;
+
+      return {
+        name: document.getElementById('projName').value.trim() || 'Proyecto 3D sin título',
+        printerName: printer.name,
+        qty, totalGrams, totalHours,
+        cMaterial, cEnergy, cDep, cLabor, extraCost, cFail,
+        baseCost, finalPrice, unitPrice, profit
+      };
+    }
+
+    function calculate() {
+      const d = getCalcData();
+      saveStateLocal();
+
+      document.getElementById('resTotal').textContent = fmtCOP(d.finalPrice);
+      document.getElementById('resUnit').textContent = fmtCOP(d.unitPrice);
+      document.getElementById('resBaseCost').textContent = fmtCOP(d.baseCost);
+      document.getElementById('resProfit').textContent = fmtCOP(d.profit);
+
+      const items = [
+        { label: `Filamento (${d.totalGrams.toFixed(1)} g)`, value: d.cMaterial, color: '#f97316' },
+        { label: 'Energía eléctrica', value: d.cEnergy, color: '#eab308' },
+        { label: 'Depreciación / mant.', value: d.cDep, color: '#3b82f6' },
+        { label: 'Mano de obra', value: d.cLabor, color: '#8b5cf6' },
+        { label: 'Insumos extra', value: d.extraCost, color: '#14b8a6' },
+        { label: 'Riesgo de fallo', value: d.cFail, color: '#ef4444' }
+      ];
+
+      document.getElementById('breakdownList').innerHTML = items.map(it => `
+        <div class="flex items-center justify-between py-1 border-b border-slate-100 dark:border-slate-800/60 last:border-0">
+          <span class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${it.color}"></span>
+            ${it.label}
+          </span>
+          <span class="font-semibold">${fmtCOP(it.value)}</span>
+        </div>
+      `).join('');
+
+      // Chart
+      const ctx = document.getElementById('costChart').getContext('2d');
+      const chartData = items.map(i => Math.round(i.value));
+      const chartColors = items.map(i => i.color);
+
+      if (costChart) costChart.destroy();
+      costChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: items.map(i => i.label),
+          datasets: [{ data: chartData, backgroundColor: chartColors, borderWidth: 0 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: { label: c => ` ${c.label}: ${fmtCOP(c.raw)}` }
+            }
+          }
+        }
+      });
+    }
+
+    function resetForm() {
+      document.getElementById('projName').value = '';
+      document.getElementById('qty').value = 1;
+      document.getElementById('grams').value = 20;
+      document.getElementById('hours').value = 1;
+      document.getElementById('minutes').value = 30;
+      document.getElementById('extraCost').value = 0;
+      calculate();
+    }
+
+    function copyWhatsApp() {
+      const d = getCalcData();
+      const text = `Hola 👋 Te comparto la cotización de *Madriguera y Nido*:
+
+` +
+        `📦 *Proyecto:* ${d.name}
+` +
+        `🔢 *Cantidad:* ${d.qty} ud(s)
+` +
+        `⏱ *Tiempo estimado:* ${d.totalHours.toFixed(1)} h
+` +
+        `💰 *Valor unitario:* ${fmtCOP(d.unitPrice)}
+` +
+        `✨ *Total:* ${fmtCOP(d.finalPrice)}
+
+` +
+        `¡Quedo atento si deseas confirmar tu pedido!`;
+      navigator.clipboard.writeText(text).then(() => showToast('📋 Cotización copiada para WhatsApp'));
+    }
+
+    // ================= HISTORY =================
+    function saveQuote() {
+      const d = getCalcData();
+      const entry = {
+        id: 'q-' + Date.now(),
+        date: new Date().toLocaleDateString('es-CO'),
+        ...d
+      };
+      state.history.unshift(entry);
+      saveStateLocal();
+      showToast('💾 Guardado en historial local');
+      if (gAccessToken) syncToDrive(true);
+    }
+
+    function updateHistoryCount() {
+      document.getElementById('histCount').textContent = state.history.length;
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('historyList');
+      if (!state.history.length) {
+        container.innerHTML = `<div class="bg-white dark:bg-slate-900 rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200 dark:border-slate-800">Aún no hay cotizaciones guardadas.</div>`;
+        return;
+      }
+      container.innerHTML = state.history.map(q => `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-sm">${q.name}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">${q.date} · ${q.printerName} · ${q.qty} ud(s) · ${q.totalGrams.toFixed(0)}g</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="text-right">
+              <p class="font-extrabold text-sm text-brand-500">${fmtCOP(q.finalPrice)}</p>
+              <p class="text-[11px] text-slate-400">${fmtCOP(q.unitPrice)}/ud</p>
+            </div>
+            <button onclick="deleteQuote('${q.id}')" class="p-2 rounded-lg text-red-500 hover:bg-red-500/10 text-xs" title="Eliminar">🗑️</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function deleteQuote(id) {
+      state.history = state.history.filter(q => q.id !== id);
+      saveStateLocal();
+      renderHistory();
+      if (gAccessToken) syncToDrive(true);
+    }
+
+    // ================= PRINTERS =================
+    function renderPrinters() {
+      const el = document.getElementById('printersList');
+      el.innerHTML = state.printers.map(p => `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <input value="${p.name}" onchange="updatePrinter('${p.id}','name',this.value)" class="font-bold text-sm bg-transparent border-b border-transparent focus:border-brand-500 focus:outline-none w-3/4" />
+            ${state.printers.length > 1 ? `<button onclick="deletePrinter('${p.id}')" class="text-xs text-red-500 hover:underline">Eliminar</button>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Consumo (Watts)</label>
+              <input type="number" value="${p.watts}" onchange="updatePrinter('${p.id}','watts',this.value)" class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Depreciación (COP/h)</label>
+              <input type="number" value="${p.depPerHour}" onchange="updatePrinter('${p.id}','depPerHour',this.value)" class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updatePrinter(id, key, val) {
+      const p = state.printers.find(x => x.id === id);
+      if (!p) return;
+      p[key] = key === 'name' ? val : (parseFloat(val) || 0);
+      saveStateLocal();
+      populatePrinterSelect();
+      calculate();
+      showToast('Impresora actualizada');
+    }
+
+    function addPrinterPrompt() {
+      const name = prompt('Nombre de la nueva impresora:');
+      if (!name) return;
+      state.printers.push({ id: 'p-' + Date.now(), name: name.trim(), watts: 150, depPerHour: 1000 });
+      saveStateLocal();
+      renderPrinters();
+      populatePrinterSelect();
+      calculate();
+    }
+
+    function deletePrinter(id) {
+      state.printers = state.printers.filter(p => p.id !== id);
+      saveStateLocal();
+      renderPrinters();
+      populatePrinterSelect();
+      calculate();
+    }
+
+    // ================= JSON BACKUP =================
+    function exportJsonBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = DRIVE_FILENAME;
+      a.click();
+      showToast('Archivo JSON descargado');
+    }
+
+    function importJsonBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.printers && parsed.params) {
+            state = parsed;
+            saveStateLocal();
+            applyTheme();
+            populatePrinterSelect();
+            populateParamsToInputs();
+            calculate();
+            renderHistory();
+            showToast('✅ Datos importados correctamente');
+          }
+        } catch {
+          showToast('❌ Archivo JSON inválido');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ================= GOOGLE DRIVE SYNC =================
+    function logCloud(msg, connected = false) {
+      document.getElementById('cloudLog').innerHTML = msg;
+      const dot = document.getElementById('cloudDot');
+      const txt = document.getElementById('cloudStatusText');
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        txt.textContent = 'Drive OK';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        txt.textContent = 'Local';
+      }
+    }
+
+    function connectGoogleDrive() {
+      if (!cloudCfg.clientId) {
+        showToast('Ingresa primero tu Google OAuth Client ID');
+        return;
+      }
+      if (!window.google || !google.accounts) {
+        logCloud('❌ No se pudo cargar Google Identity Services. Revisa tu conexión a internet.');
+        return;
+      }
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: cloudCfg.clientId,
+        scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly',
+        callback: async (resp) => {
+          if (resp.error) {
+            logCloud('❌ Error de autenticación: ' + resp.error);
+            return;
+          }
+          gAccessToken = resp.access_token;
+          logCloud('✅ Conectado a Google Drive. Sincronizando...', true);
+          await syncFromDrive();
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: '' });
+    }
+
+    async function findDriveFileId() {
+      if (cloudCfg.fileId) return cloudCfg.fileId;
+      const q = encodeURIComponent(`name = '${DRIVE_FILENAME}' and trashed = false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+        headers: { Authorization: `Bearer ${gAccessToken}` }
+      });
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        cloudCfg.fileId = data.files[0].id;
+        document.getElementById('gFileId').value = cloudCfg.fileId;
+        localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg));
+        return cloudCfg.fileId;
+      }
+      return null;
+    }
+
+    async function syncFromDrive() {
+      if (!gAccessToken) { connectGoogleDrive(); return; }
+      try {
+        const fid = await findDriveFileId();
+        if (!fid) {
+          logCloud('ℹ️ No se encontró archivo previo en Drive. Pulsa "Guardar en Drive" para crearlo.', true);
+          return;
+        }
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`, {
+          headers: { Authorization: `Bearer ${gAccessToken}` }
+        });
+        if (!res.ok) throw new Error('No se pudo leer el archivo (verifica permisos de familia).');
+        const remote = await res.json();
+        state = {
+          ...structuredClone(DEFAULT_STATE),
+          ...remote,
+          params: { ...DEFAULT_STATE.params, ...(remote.params || {}) }
+        };
+        saveStateLocal();
+        applyTheme();
+        populatePrinterSelect();
+        populateParamsToInputs();
+        calculate();
+        renderHistory();
+        logCloud(`✅ Datos cargados desde Google Drive (File ID: <code>${fid}</code>).`, true);
+        showToast('☁️ Datos sincronizados desde Drive');
+      } catch (e) {
+        logCloud('⚠️ Error al leer Drive: ' + e.message, true);
+      }
+    }
+
+    async function syncToDrive(silent = false) {
+      if (!gAccessToken) { if (!silent) connectGoogleDrive(); return; }
+      try {
+        let fid = await findDriveFileId();
+        const metadata = { name: DRIVE_FILENAME, mimeType: 'application/json' };
+        const bodyData = JSON.stringify(state, null, 2);
+
+        if (!fid) {
+          const form = new FormData();
+          form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+          form.append('file', new Blob([bodyData], { type: 'application/json' }));
+          const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${gAccessToken}` },
+            body: form
+          });
+          const created = await res.json();
+          cloudCfg.fileId = created.id;
+          document.getElementById('gFileId').value = created.id;
+          localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg));
+          fid = created.id;
+        } else {
+          await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fid}?uploadType=media`, {
+            method: 'PATCH',
+            headers: {
+              Authorization: `Bearer ${gAccessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: bodyData
+          });
+        }
+        logCloud(`✅ Guardado en Google Drive (${new Date().toLocaleTimeString()}). File ID para compartir: <code>${fid}</code>`, true);
+        if (!silent) showToast('☁️ Guardado en Google Drive');
+      } catch (e) {
+        logCloud('⚠️ Error al guardar en Drive: ' + e.message, true);
+      }
+    }
+
+    // ================= INIT =================
+    document.getElementById('gClientId').value = cloudCfg.clientId || '';
+    document.getElementById('gFileId').value = cloudCfg.fileId || '';
+    applyTheme();
+    populatePrinterSelect();
+    populateParamsToInputs();
+    updateHistoryCount();
+    calculate();
+  </script>
+</body>
+</html>
