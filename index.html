@@ -219,12 +219,7 @@
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mano de obra (COP / h)</label>
             <input id="setLaborCost" type="number" min="0" step="1000" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] text-slate-400 mt-1">Valor de tu hora de preparación / post-procesado.</p>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Minutos mano de obra / lote</label>
-            <input id="setLaborMins" type="number" min="0" step="1" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] text-slate-400 mt-1">Tiempo promedio de laminado, retiro y empaque.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Se multiplica directo por el tiempo total de impresión.</p>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Riesgo de fallo (%)</label>
@@ -338,7 +333,6 @@
         filamentCost: 85000,
         kwhCost: 950,
         laborCost: 15000,
-        laborMins: 15,
         failPct: 10,
         marginPct: 120
       },
@@ -377,7 +371,6 @@
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
             kwhCost: p.kwhCost ?? DEFAULT_STATE.params.kwhCost,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
-            laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
             marginPct: p.marginPct ?? DEFAULT_STATE.params.marginPct
           },
@@ -472,7 +465,6 @@
       document.getElementById('setFilamentCost').value = state.params.filamentCost;
       document.getElementById('setKwhCost').value = state.params.kwhCost;
       document.getElementById('setLaborCost').value = state.params.laborCost;
-      document.getElementById('setLaborMins').value = state.params.laborMins;
       document.getElementById('setFailPct').value = state.params.failPct;
       document.getElementById('setMarginPct').value = state.params.marginPct;
       updateParamsSummary();
@@ -483,7 +475,7 @@
       const sel = document.getElementById('printerSelect');
       const printer = state.printers.find(x => x.id === (sel ? sel.value : '')) || state.printers[0];
       document.getElementById('activeParamsSummary').textContent =
-        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía casa: ${fmtCOP(p.kwhCost)}/kWh · ${printer.name}: ${printer.watts} W/h · Margen: ${p.marginPct}%`;
+        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía casa: ${fmtCOP(p.kwhCost)}/kWh · Mano de obra: ${fmtCOP(p.laborCost)}/h · ${printer.name}: ${printer.watts} W/h · Margen: ${p.marginPct}%`;
     }
 
     function saveSettings() {
@@ -491,7 +483,6 @@
         filamentCost: Math.max(0, parseFloat(document.getElementById('setFilamentCost').value) || 0),
         kwhCost: Math.max(0, parseFloat(document.getElementById('setKwhCost').value) || 0),
         laborCost: Math.max(0, parseFloat(document.getElementById('setLaborCost').value) || 0),
-        laborMins: Math.max(0, parseFloat(document.getElementById('setLaborMins').value) || 0),
         failPct: Math.max(0, parseFloat(document.getElementById('setFailPct').value) || 0),
         marginPct: Math.max(0, parseFloat(document.getElementById('setMarginPct').value) || 0)
       };
@@ -519,7 +510,8 @@
       const cMaterial = (totalGrams / 1000) * p.filamentCost;
       // Consumo impresora por hora acorde al tiempo de impresión y costo de energía en casa (COP/kWh)
       const cEnergy = (printer.watts / 1000) * totalHours * p.kwhCost;
-      const cLabor = (p.laborMins / 60) * p.laborCost;
+      // Mano de obra = costo de mano de obra por hora × tiempo total de impresión (horas + minutos/60)
+      const cLabor = p.laborCost * totalHours;
       const cSub = cMaterial + cEnergy + cLabor + extraCost;
       const cFail = cSub * (p.failPct / 100);
       const baseCost = cSub + cFail;
@@ -551,7 +543,7 @@
       const items = [
         { label: `Filamento (${d.totalGrams.toFixed(1)} g)`, value: d.cMaterial, color: '#f97316' },
         { label: `Energía (${d.printerWatts} W/h · ${d.totalHours.toFixed(2)} h)`, value: d.cEnergy, color: '#eab308' },
-        { label: 'Mano de obra', value: d.cLabor, color: '#8b5cf6' },
+        { label: `Mano de obra (${d.totalHours.toFixed(2)} h)`, value: d.cLabor, color: '#8b5cf6' },
         { label: 'Insumos extra', value: d.extraCost, color: '#14b8a6' },
         { label: 'Riesgo de fallo', value: d.cFail, color: '#ef4444' }
       ];
@@ -836,7 +828,6 @@
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
             kwhCost: p.kwhCost ?? DEFAULT_STATE.params.kwhCost,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
-            laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
             marginPct: p.marginPct ?? DEFAULT_STATE.params.marginPct
           },
