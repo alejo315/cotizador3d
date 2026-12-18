@@ -115,7 +115,7 @@
             </div>
           </div>
 
-          <!-- Material & Time (No purge field) -->
+          <!-- Material & Time -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
             <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Material y Tiempo de Impresión</h2>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -215,6 +215,11 @@
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Energía por hora (COP / h)</label>
             <input id="setEnergyPerHour" type="number" min="0" step="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
             <p class="text-[11px] text-slate-400 mt-1">Se multiplica directo por las horas y minutos de impresión.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Consumo / Uso impresora (COP / h)</label>
+            <input id="setPrinterUsePerHour" type="number" min="0" step="100" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <p class="text-[11px] text-slate-400 mt-1">Costo fijo extra de uso por hora (se suma al uso de la máquina).</p>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mano de obra (COP / h)</label>
@@ -331,6 +336,7 @@
       params: {
         filamentCost: 85000,
         energyPerHour: 250,
+        printerUsePerHour: 500,
         laborCost: 15000,
         laborMins: 15,
         failPct: 10,
@@ -361,6 +367,7 @@
           params: {
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
             energyPerHour: p.energyPerHour ?? (p.kwhCost ? Math.round(p.kwhCost * 0.15) : DEFAULT_STATE.params.energyPerHour),
+            printerUsePerHour: p.printerUsePerHour ?? DEFAULT_STATE.params.printerUsePerHour,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
             laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
@@ -455,6 +462,7 @@
     function populateSettingsInputs() {
       document.getElementById('setFilamentCost').value = state.params.filamentCost;
       document.getElementById('setEnergyPerHour').value = state.params.energyPerHour;
+      document.getElementById('setPrinterUsePerHour').value = state.params.printerUsePerHour;
       document.getElementById('setLaborCost').value = state.params.laborCost;
       document.getElementById('setLaborMins').value = state.params.laborMins;
       document.getElementById('setFailPct').value = state.params.failPct;
@@ -465,13 +473,14 @@
     function updateParamsSummary() {
       const p = state.params;
       document.getElementById('activeParamsSummary').textContent =
-        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía: ${fmtCOP(p.energyPerHour)}/h · Margen: ${p.marginPct}%`;
+        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía: ${fmtCOP(p.energyPerHour)}/h · Uso imp.: ${fmtCOP(p.printerUsePerHour)}/h · Margen: ${p.marginPct}%`;
     }
 
     function saveSettings() {
       state.params = {
         filamentCost: Math.max(0, parseFloat(document.getElementById('setFilamentCost').value) || 0),
         energyPerHour: Math.max(0, parseFloat(document.getElementById('setEnergyPerHour').value) || 0),
+        printerUsePerHour: Math.max(0, parseFloat(document.getElementById('setPrinterUsePerHour').value) || 0),
         laborCost: Math.max(0, parseFloat(document.getElementById('setLaborCost').value) || 0),
         laborMins: Math.max(0, parseFloat(document.getElementById('setLaborMins').value) || 0),
         failPct: Math.max(0, parseFloat(document.getElementById('setFailPct').value) || 0),
@@ -498,13 +507,12 @@
       const p = state.params;
       const printer = state.printers.find(x => x.id === document.getElementById('printerSelect').value) || state.printers[0];
 
-      // Sin purga: gramos totales directos
       const cMaterial = (totalGrams / 1000) * p.filamentCost;
-      // Energía directa: tarifa por hora multiplicada por tiempo total (horas + minutos/60)
       const cEnergy = p.energyPerHour * totalHours;
-      const cDep = totalHours * (printer.depPerHour || 0);
+      // Uso / depreciación total de impresora = (tarifa fija de ajustes + depreciación de la máquina) * tiempo total
+      const cPrinterUse = (p.printerUsePerHour + (printer.depPerHour || 0)) * totalHours;
       const cLabor = (p.laborMins / 60) * p.laborCost;
-      const cSub = cMaterial + cEnergy + cDep + cLabor + extraCost;
+      const cSub = cMaterial + cEnergy + cPrinterUse + cLabor + extraCost;
       const cFail = cSub * (p.failPct / 100);
       const baseCost = cSub + cFail;
 
@@ -517,7 +525,7 @@
         name: document.getElementById('projName').value.trim() || 'Proyecto 3D sin título',
         printerName: printer.name,
         qty, totalGrams, totalHours,
-        cMaterial, cEnergy, cDep, cLabor, extraCost, cFail,
+        cMaterial, cEnergy, cPrinterUse, cLabor, extraCost, cFail,
         baseCost, finalPrice, unitPrice, profit
       };
     }
@@ -534,7 +542,7 @@
       const items = [
         { label: `Filamento (${d.totalGrams.toFixed(1)} g)`, value: d.cMaterial, color: '#f97316' },
         { label: `Energía (${d.totalHours.toFixed(2)} h)`, value: d.cEnergy, color: '#eab308' },
-        { label: 'Depreciación / mant.', value: d.cDep, color: '#3b82f6' },
+        { label: `Uso / dep. impresora (${d.totalHours.toFixed(2)} h)`, value: d.cPrinterUse, color: '#3b82f6' },
         { label: 'Mano de obra', value: d.cLabor, color: '#8b5cf6' },
         { label: 'Insumos extra', value: d.extraCost, color: '#14b8a6' },
         { label: 'Riesgo de fallo', value: d.cFail, color: '#ef4444' }
@@ -808,6 +816,7 @@
           params: {
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
             energyPerHour: p.energyPerHour ?? (p.kwhCost ? Math.round(p.kwhCost * 0.15) : DEFAULT_STATE.params.energyPerHour),
+            printerUsePerHour: p.printerUsePerHour ?? DEFAULT_STATE.params.printerUsePerHour,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
             laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
