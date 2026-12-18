@@ -190,7 +190,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB: AJUSTES (FIXED PARAMS) ==================== -->
+    <!-- ==================== TAB: AJUSTES (FIXED PARAMS + WATTS PER PRINTER) ==================== -->
     <section id="tab-ajustes" class="hidden space-y-4">
       <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -212,14 +212,9 @@
             <p class="text-[11px] text-slate-400 mt-1">Valor promedio por rollo de 1 kg.</p>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Energía por hora (COP / h)</label>
-            <input id="setEnergyPerHour" type="number" min="0" step="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] text-slate-400 mt-1">Se multiplica directo por las horas y minutos de impresión.</p>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Consumo / Uso impresora (COP / h)</label>
-            <input id="setPrinterUsePerHour" type="number" min="0" step="100" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] text-slate-400 mt-1">Costo fijo extra de uso por hora (se suma al uso de la máquina).</p>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tarifa Energía (COP / kWh)</label>
+            <input id="setKwhCost" type="number" min="0" step="50" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <p class="text-[11px] text-slate-400 mt-1">Valor del kWh en tu factura de servicios.</p>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mano de obra (COP / h)</label>
@@ -243,6 +238,18 @@
           </div>
         </div>
       </div>
+
+      <!-- Consumo en W por hora de cada impresora -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+        <div>
+          <h3 class="text-sm font-bold">Consumo (W/h) y Uso por Impresora</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Indica el consumo promedio en Watts por hora (W) de cada impresora. El costo eléctrico se calcula automáticamente como:
+            <code>(Watts / 1000) × Tarifa kWh × Tiempo total</code>.
+          </p>
+        </div>
+        <div id="settingsPrintersList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
     </section>
 
     <!-- ==================== TAB: IMPRESORAS ==================== -->
@@ -250,7 +257,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold">Mis Impresoras</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Edita la depreciación / mantenimiento por hora de cada máquina</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edita el consumo en Watts (W/h) y la depreciación / mantenimiento por hora</p>
         </div>
         <button onclick="addPrinterPrompt()" class="px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold">+ Agregar</button>
       </div>
@@ -335,16 +342,15 @@
       updatedAt: Date.now(),
       params: {
         filamentCost: 85000,
-        energyPerHour: 250,
-        printerUsePerHour: 500,
+        kwhCost: 950,
         laborCost: 15000,
         laborMins: 15,
         failPct: 10,
         marginPct: 120
       },
       printers: [
-        { id: 'bambu-a1', name: 'Bambu Lab A1 (AMS Lite)', depPerHour: 1200 },
-        { id: 'ender-3v2', name: 'Creality Ender 3 V2', depPerHour: 600 }
+        { id: 'bambu-a1', name: 'Bambu Lab A1 (AMS Lite)', watts: 120, depPerHour: 1200 },
+        { id: 'ender-3v2', name: 'Creality Ender 3 V2', watts: 180, depPerHour: 600 }
       ],
       history: []
     };
@@ -354,6 +360,16 @@
     let gAccessToken = null;
     let tokenClient = null;
     let costChart = null;
+
+    function normalizePrinters(list) {
+      if (!Array.isArray(list) || !list.length) return structuredClone(DEFAULT_STATE.printers);
+      return list.map(p => ({
+        id: p.id || ('p-' + Date.now() + Math.random()),
+        name: p.name || 'Impresora 3D',
+        watts: (p.watts !== undefined && p.watts !== null) ? Number(p.watts) : (p.id === 'ender-3v2' ? 180 : 120),
+        depPerHour: Number(p.depPerHour) || 0
+      }));
+    }
 
     function loadState() {
       try {
@@ -366,13 +382,13 @@
           ...parsed,
           params: {
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
-            energyPerHour: p.energyPerHour ?? (p.kwhCost ? Math.round(p.kwhCost * 0.15) : DEFAULT_STATE.params.energyPerHour),
-            printerUsePerHour: p.printerUsePerHour ?? DEFAULT_STATE.params.printerUsePerHour,
+            kwhCost: p.kwhCost ?? DEFAULT_STATE.params.kwhCost,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
             laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
             marginPct: p.marginPct ?? DEFAULT_STATE.params.marginPct
-          }
+          },
+          printers: normalizePrinters(parsed.printers)
         };
       } catch {
         return structuredClone(DEFAULT_STATE);
@@ -443,7 +459,10 @@
         btn.classList.toggle('dark:text-slate-400', !active);
         btn.classList.toggle('font-semibold', active);
       });
-      if (tabId === 'ajustes') populateSettingsInputs();
+      if (tabId === 'ajustes') {
+        populateSettingsInputs();
+        renderSettingsPrinters();
+      }
       if (tabId === 'impresoras') renderPrinters();
       if (tabId === 'historial') renderHistory();
     }
@@ -454,15 +473,14 @@
       const sel = document.getElementById('printerSelect');
       const prev = sel.value;
       sel.innerHTML = state.printers.map(p =>
-        `<option value="${p.id}">${p.name} (${fmtCOP(p.depPerHour)}/h)</option>`
+        `<option value="${p.id}">${p.name} (${p.watts}W · ${fmtCOP(p.depPerHour)}/h)</option>`
       ).join('');
       if (state.printers.some(p => p.id === prev)) sel.value = prev;
     }
 
     function populateSettingsInputs() {
       document.getElementById('setFilamentCost').value = state.params.filamentCost;
-      document.getElementById('setEnergyPerHour').value = state.params.energyPerHour;
-      document.getElementById('setPrinterUsePerHour').value = state.params.printerUsePerHour;
+      document.getElementById('setKwhCost').value = state.params.kwhCost;
       document.getElementById('setLaborCost').value = state.params.laborCost;
       document.getElementById('setLaborMins').value = state.params.laborMins;
       document.getElementById('setFailPct').value = state.params.failPct;
@@ -470,23 +488,48 @@
       updateParamsSummary();
     }
 
+    function renderSettingsPrinters() {
+      const el = document.getElementById('settingsPrintersList');
+      if (!el) return;
+      el.innerHTML = state.printers.map(p => `
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          <div class="font-bold text-sm">${p.name}</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Consumo (W / hora)</label>
+              <input type="number" min="0" step="10" value="${p.watts}" onchange="updatePrinter('${p.id}','watts',this.value)" class="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Depreciación (COP/h)</label>
+              <input type="number" min="0" step="100" value="${p.depPerHour}" onchange="updatePrinter('${p.id}','depPerHour',this.value)" class="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Costo energía/h: <strong class="text-slate-600 dark:text-slate-200">${fmtCOP((p.watts / 1000) * state.params.kwhCost)}/h</strong>
+          </p>
+        </div>
+      `).join('');
+    }
+
     function updateParamsSummary() {
       const p = state.params;
+      const sel = document.getElementById('printerSelect');
+      const printer = state.printers.find(x => x.id === (sel ? sel.value : '')) || state.printers[0];
       document.getElementById('activeParamsSummary').textContent =
-        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía: ${fmtCOP(p.energyPerHour)}/h · Uso imp.: ${fmtCOP(p.printerUsePerHour)}/h · Margen: ${p.marginPct}%`;
+        `Filamento: ${fmtCOP(p.filamentCost)}/kg · Energía: ${fmtCOP(p.kwhCost)}/kWh · ${printer.name}: ${printer.watts}W · Margen: ${p.marginPct}%`;
     }
 
     function saveSettings() {
       state.params = {
         filamentCost: Math.max(0, parseFloat(document.getElementById('setFilamentCost').value) || 0),
-        energyPerHour: Math.max(0, parseFloat(document.getElementById('setEnergyPerHour').value) || 0),
-        printerUsePerHour: Math.max(0, parseFloat(document.getElementById('setPrinterUsePerHour').value) || 0),
+        kwhCost: Math.max(0, parseFloat(document.getElementById('setKwhCost').value) || 0),
         laborCost: Math.max(0, parseFloat(document.getElementById('setLaborCost').value) || 0),
         laborMins: Math.max(0, parseFloat(document.getElementById('setLaborMins').value) || 0),
         failPct: Math.max(0, parseFloat(document.getElementById('setFailPct').value) || 0),
         marginPct: Math.max(0, parseFloat(document.getElementById('setMarginPct').value) || 0)
       };
       saveStateLocal();
+      renderSettingsPrinters();
       updateParamsSummary();
       calculate();
       showToast('⚙️ Ajustes fijos guardados');
@@ -508,11 +551,11 @@
       const printer = state.printers.find(x => x.id === document.getElementById('printerSelect').value) || state.printers[0];
 
       const cMaterial = (totalGrams / 1000) * p.filamentCost;
-      const cEnergy = p.energyPerHour * totalHours;
-      // Uso / depreciación total de impresora = (tarifa fija de ajustes + depreciación de la máquina) * tiempo total
-      const cPrinterUse = (p.printerUsePerHour + (printer.depPerHour || 0)) * totalHours;
+      // Energía basada en el consumo en W/h de la impresora seleccionada y la tarifa kWh de Ajustes
+      const cEnergy = (printer.watts / 1000) * p.kwhCost * totalHours;
+      const cDep = totalHours * (printer.depPerHour || 0);
       const cLabor = (p.laborMins / 60) * p.laborCost;
-      const cSub = cMaterial + cEnergy + cPrinterUse + cLabor + extraCost;
+      const cSub = cMaterial + cEnergy + cDep + cLabor + extraCost;
       const cFail = cSub * (p.failPct / 100);
       const baseCost = cSub + cFail;
 
@@ -524,8 +567,9 @@
       return {
         name: document.getElementById('projName').value.trim() || 'Proyecto 3D sin título',
         printerName: printer.name,
+        printerWatts: printer.watts,
         qty, totalGrams, totalHours,
-        cMaterial, cEnergy, cPrinterUse, cLabor, extraCost, cFail,
+        cMaterial, cEnergy, cDep, cLabor, extraCost, cFail,
         baseCost, finalPrice, unitPrice, profit
       };
     }
@@ -541,8 +585,8 @@
 
       const items = [
         { label: `Filamento (${d.totalGrams.toFixed(1)} g)`, value: d.cMaterial, color: '#f97316' },
-        { label: `Energía (${d.totalHours.toFixed(2)} h)`, value: d.cEnergy, color: '#eab308' },
-        { label: `Uso / dep. impresora (${d.totalHours.toFixed(2)} h)`, value: d.cPrinterUse, color: '#3b82f6' },
+        { label: `Energía (${d.printerWatts}W · ${d.totalHours.toFixed(2)} h)`, value: d.cEnergy, color: '#eab308' },
+        { label: `Uso / dep. impresora (${d.totalHours.toFixed(2)} h)`, value: d.cDep, color: '#3b82f6' },
         { label: 'Mano de obra', value: d.cLabor, color: '#8b5cf6' },
         { label: 'Insumos extra', value: d.extraCost, color: '#14b8a6' },
         { label: 'Riesgo de fallo', value: d.cFail, color: '#ef4444' }
@@ -671,9 +715,15 @@
             <input value="${p.name}" onchange="updatePrinter('${p.id}','name',this.value)" class="font-bold text-sm bg-transparent border-b border-transparent focus:border-brand-500 focus:outline-none w-3/4" />
             ${state.printers.length > 1 ? `<button onclick="deletePrinter('${p.id}')" class="text-xs text-red-500 hover:underline">Eliminar</button>` : ''}
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">Depreciación / Mantenimiento (COP/h)</label>
-            <input type="number" value="${p.depPerHour}" onchange="updatePrinter('${p.id}','depPerHour',this.value)" class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Consumo (W / hora)</label>
+              <input type="number" min="0" step="10" value="${p.watts}" onchange="updatePrinter('${p.id}','watts',this.value)" class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Depreciación (COP/h)</label>
+              <input type="number" min="0" step="100" value="${p.depPerHour}" onchange="updatePrinter('${p.id}','depPerHour',this.value)" class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+            </div>
           </div>
         </div>
       `).join('');
@@ -685,6 +735,7 @@
       p[key] = key === 'name' ? val : (parseFloat(val) || 0);
       saveStateLocal();
       populatePrinterSelect();
+      renderSettingsPrinters();
       calculate();
       showToast('Impresora actualizada');
     }
@@ -692,9 +743,10 @@
     function addPrinterPrompt() {
       const name = prompt('Nombre de la nueva impresora:');
       if (!name) return;
-      state.printers.push({ id: 'p-' + Date.now(), name: name.trim(), depPerHour: 1000 });
+      state.printers.push({ id: 'p-' + Date.now(), name: name.trim(), watts: 150, depPerHour: 1000 });
       saveStateLocal();
       renderPrinters();
+      renderSettingsPrinters();
       populatePrinterSelect();
       calculate();
     }
@@ -703,6 +755,7 @@
       state.printers = state.printers.filter(p => p.id !== id);
       saveStateLocal();
       renderPrinters();
+      renderSettingsPrinters();
       populatePrinterSelect();
       calculate();
     }
@@ -725,11 +778,16 @@
         try {
           const parsed = JSON.parse(e.target.result);
           if (parsed.printers && parsed.params) {
-            state = parsed;
+            state = {
+              ...structuredClone(DEFAULT_STATE),
+              ...parsed,
+              printers: normalizePrinters(parsed.printers)
+            };
             saveStateLocal();
             applyTheme();
             populatePrinterSelect();
             populateSettingsInputs();
+            renderSettingsPrinters();
             calculate();
             renderHistory();
             showToast('✅ Datos importados correctamente');
@@ -815,18 +873,19 @@
           ...remote,
           params: {
             filamentCost: p.filamentCost ?? DEFAULT_STATE.params.filamentCost,
-            energyPerHour: p.energyPerHour ?? (p.kwhCost ? Math.round(p.kwhCost * 0.15) : DEFAULT_STATE.params.energyPerHour),
-            printerUsePerHour: p.printerUsePerHour ?? DEFAULT_STATE.params.printerUsePerHour,
+            kwhCost: p.kwhCost ?? DEFAULT_STATE.params.kwhCost,
             laborCost: p.laborCost ?? DEFAULT_STATE.params.laborCost,
             laborMins: p.laborMins ?? DEFAULT_STATE.params.laborMins,
             failPct: p.failPct ?? DEFAULT_STATE.params.failPct,
             marginPct: p.marginPct ?? DEFAULT_STATE.params.marginPct
-          }
+          },
+          printers: normalizePrinters(remote.printers)
         };
         saveStateLocal();
         applyTheme();
         populatePrinterSelect();
         populateSettingsInputs();
+        renderSettingsPrinters();
         calculate();
         renderHistory();
         logCloud(`✅ Datos cargados desde Google Drive (File ID: <code>${fid}</code>).`, true);
@@ -880,6 +939,7 @@
     applyTheme();
     populatePrinterSelect();
     populateSettingsInputs();
+    renderSettingsPrinters();
     updateHistoryCount();
     calculate();
   </script>
