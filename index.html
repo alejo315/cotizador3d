@@ -744,7 +744,7 @@
       }
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: cloudCfg.clientId,
-        scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly',
+        scope: 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive',
         callback: async (resp) => {
           if (resp.error) {
             logCloud('❌ Error de autenticación: ' + resp.error);
